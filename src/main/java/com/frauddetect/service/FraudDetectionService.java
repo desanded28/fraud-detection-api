@@ -22,6 +22,7 @@ public class FraudDetectionService {
     private final TransactionRepository txRepo;
     private final FraudRuleRepository ruleRepo;
 
+    // these categories get flagged most often in real chargebacks
     private static final Set<String> HIGH_RISK_CATEGORIES = Set.of(
         "gambling", "crypto", "wire_transfer", "adult", "pawnshop"
     );
@@ -64,6 +65,7 @@ public class FraudDetectionService {
         }
 
         // Rule 3: Rapid succession — another transaction within 30 seconds
+        // bots usually fire multiple requests in <5s, but 30s catches manual retries too
         Instant thirtySecondsAgo = Instant.now().minus(30, ChronoUnit.SECONDS);
         long rapidCount = txRepo.countRecentByCard(tx.getCardNumber(), thirtySecondsAgo);
         if (rapidCount > 0) {
@@ -72,6 +74,7 @@ public class FraudDetectionService {
         }
 
         // Rule 4: Geographic anomaly — different country in last 2 hours
+        // 2hr window is tight enough to catch "impossible travel" but won't false-positive on layovers
         Instant twoHoursAgo = Instant.now().minus(2, ChronoUnit.HOURS);
         var diffCountry = txRepo.findDifferentCountryTransactions(
             tx.getCardNumber(), twoHoursAgo, tx.getCountry()
@@ -96,13 +99,14 @@ public class FraudDetectionService {
         }
 
         // Rule 7: Time anomaly — transaction between 2 AM and 5 AM local
+        // TODO: should use the cardholder's local tz, not UTC — this is a rough approximation
         int hour = tx.getTimestamp().atZone(ZoneOffset.UTC).getHour();
         if (hour >= 2 && hour <= 5) {
             totalScore = totalScore.add(new BigDecimal("0.10"));
             reasons.add("TIME_ANOMALY: Transaction at " + hour + ":00 UTC (unusual hours)");
         }
 
-        // Cap score at 1.0
+        // cap at 1.0 so the score stays a nice percentage-like value
         totalScore = totalScore.min(BigDecimal.ONE).setScale(4, RoundingMode.HALF_UP);
 
         // Determine status

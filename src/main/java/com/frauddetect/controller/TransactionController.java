@@ -13,7 +13,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/transactions")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = "*")  // wide open for now, should lock down before prod
 public class TransactionController {
 
     private final TransactionService service;
@@ -29,6 +29,7 @@ public class TransactionController {
     @PostMapping
     public ResponseEntity<Transaction> processTransaction(@Valid @RequestBody Transaction tx) {
         Transaction result = service.processTransaction(tx);
+        // return different HTTP codes so the frontend can show the right UI without parsing the body
         HttpStatus status = switch (result.getStatus()) {
             case BLOCKED -> HttpStatus.FORBIDDEN;
             case FLAGGED -> HttpStatus.OK;
@@ -65,7 +66,7 @@ public class TransactionController {
 
     /** Dashboard analytics — summary for last N hours (default: 24). */
     @GetMapping("/analytics")
-    public Map<String, Object> getAnalytics(@RequestParam(defaultValue = "24") int hours) {
+    public Map<String, Object> getAnalytics(@RequestParam(defaultValue = "24") int hours) {  // 24h default feels right for a daily overview
         return service.getAnalytics(hours);
     }
 }
